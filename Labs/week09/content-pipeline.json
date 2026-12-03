@@ -1,0 +1,520 @@
+{
+    "name":  "ES - Content Pipeline",
+    "nodes":  [
+                  {
+                      "id":  "c0a1b2c3-0001-4000-8000-000000000001",
+                      "name":  "Content Brief",
+                      "webhookId":  "c0a1b2c3-0001-4000-8000-0000000000aa",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2,
+                      "position":  [
+                                       0,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "es-content-brief",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0002-4000-8000-000000000002",
+                      "name":  "Generate Draft",
+                      "type":  "@n8n/n8n-nodes-langchain.chainLlm",
+                      "typeVersion":  1.9,
+                      "position":  [
+                                       240,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "promptType":  "define",
+                                         "text":  "=You are a professional content writer. Write a blog post based on the brief below.\n\nStructure your response as a valid JSON object with these exact fields:\n{\n  \"headline\": \"An engaging headline\",\n  \"introduction\": \"Opening paragraph (2-3 sentences)\",\n  \"key_points\": [\"point 1\", \"point 2\", \"point 3\"],\n  \"conclusion\": \"Closing paragraph (2-3 sentences)\",\n  \"word_count\": approximate word count\n}\n\nBrief:\nTopic: {{ $json.body.topic }}\nTone: {{ $json.body.tone }}\nTarget audience: {{ $json.body.target_audience }}\nTarget length: {{ $json.body.word_count }} words",
+                                         "batching":  {
+
+                                                      }
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0003-4000-8000-000000000003",
+                      "name":  "OpenRouter Chat Model",
+                      "type":  "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+                      "typeVersion":  1,
+                      "position":  [
+                                       240,
+                                       520
+                                   ],
+                      "parameters":  {
+                                         "model":  "deepseek/deepseek-chat",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "openRouterApi":  {
+                                                                "id":  "X21PxV1D4cR2z59b",
+                                                                "name":  "OpenRouter account 4"
+                                                            }
+                                      }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0004-4000-8000-000000000004",
+                      "name":  "Validate Draft",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       560,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForEachItem",
+                                         "jsCode":  "const brief = $(\u0027Content Brief\u0027).item.json.body;\nlet draft;\n\ntry {\n  // The LLM Chain puts its reply in `text`. Models often wrap JSON in Markdown code fences, so strip them first.\n  const raw = ($json.text ?? \u0027\u0027).replace(/^`{3}(?:json)?\\s*|\\s*`{3}$/g, \u0027\u0027);\n  draft = JSON.parse(raw);\n} catch (e) {\n  draft = { headline: \u0027Parse Error\u0027, key_points: [], introduction: \u0027\u0027, conclusion: \u0027\u0027, word_count: 0 };\n}\n\nconst issues = [];\nif (!draft.headline || draft.headline.length \u003c 10) issues.push(\u0027Headline too short or missing\u0027);\nif (!draft.key_points || draft.key_points.length \u003c 2) issues.push(\u0027Fewer than 2 key points\u0027);\nif (!draft.introduction) issues.push(\u0027Missing introduction\u0027);\nif (!draft.conclusion) issues.push(\u0027Missing conclusion\u0027);\n\nreturn {\n  json: {\n    brief: brief,\n    draft: draft,\n    quality_check: {\n      passed: issues.length === 0,\n      issues: issues,\n      checked_at: new Date().toISOString()\n    }\n  }\n};\n"
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0005-4000-8000-000000000005",
+                      "name":  "Review Package",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.4,
+                      "position":  [
+                                       780,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "assignments":  {
+                                                             "assignments":  [
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0005-4000-8000-000000000101",
+                                                                                     "name":  "review_id",
+                                                                                     "value":  "={{ \"REV-\" + $now.format(\u0027yyyyMMdd-HHmmss\u0027) }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0005-4000-8000-000000000102",
+                                                                                     "name":  "headline",
+                                                                                     "value":  "={{ $json.draft.headline }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0005-4000-8000-000000000103",
+                                                                                     "name":  "full_draft",
+                                                                                     "value":  "={{ JSON.stringify($json.draft, null, 2) }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0005-4000-8000-000000000104",
+                                                                                     "name":  "quality_passed",
+                                                                                     "value":  "={{ $json.quality_check.passed }}",
+                                                                                     "type":  "boolean"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0005-4000-8000-000000000105",
+                                                                                     "name":  "quality_issues",
+                                                                                     "value":  "={{ $json.quality_check.issues.join(\u0027, \u0027) || \u0027None\u0027 }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0005-4000-8000-000000000106",
+                                                                                     "name":  "topic",
+                                                                                     "value":  "={{ $json.brief.topic }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0005-4000-8000-000000000107",
+                                                                                     "name":  "target_audience",
+                                                                                     "value":  "={{ $json.brief.target_audience }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0005-4000-8000-000000000108",
+                                                                                     "name":  "resume_url",
+                                                                                     "value":  "={{ $execution.resumeUrl }}",
+                                                                                     "type":  "string"
+                                                                                 }
+                                                                             ]
+                                                         },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0006-4000-8000-000000000006",
+                      "name":  "Acknowledge Brief",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1000,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "respondWith":  "json",
+                                         "responseBody":  "={{ JSON.stringify({ review_id: $json.review_id, headline: $json.headline, quality_issues: $json.quality_issues, resume_url: $json.resume_url, message: \"Content generated and queued for review.\" }) }}",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0007-4000-8000-000000000007",
+                      "name":  "Await Review",
+                      "webhookId":  "c0a1b2c3-0007-4000-8000-0000000000bb",
+                      "type":  "n8n-nodes-base.wait",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1220,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "resume":  "webhook",
+                                         "httpMethod":  "POST",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0008-4000-8000-000000000008",
+                      "name":  "Check Decision",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       1440,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "c0a1b2c3-0008-4000-8000-000000000201",
+                                                                                   "leftValue":  "={{ $json.body.decision }}",
+                                                                                   "rightValue":  "approve",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0009-4000-8000-000000000009",
+                      "name":  "Approved",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.4,
+                      "position":  [
+                                       1680,
+                                       200
+                                   ],
+                      "parameters":  {
+                                         "assignments":  {
+                                                             "assignments":  [
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0009-4000-8000-000000000301",
+                                                                                     "name":  "review_id",
+                                                                                     "value":  "={{ $(\u0027Review Package\u0027).item.json.review_id }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0009-4000-8000-000000000302",
+                                                                                     "name":  "headline",
+                                                                                     "value":  "={{ $(\u0027Review Package\u0027).item.json.headline }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0009-4000-8000-000000000303",
+                                                                                     "name":  "status",
+                                                                                     "value":  "published",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0009-4000-8000-000000000304",
+                                                                                     "name":  "published_at",
+                                                                                     "value":  "={{ $now.toISO() }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0009-4000-8000-000000000305",
+                                                                                     "name":  "approved_by",
+                                                                                     "value":  "={{ $json.body.reviewer }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0009-4000-8000-000000000306",
+                                                                                     "name":  "feedback",
+                                                                                     "value":  "={{ $json.body.feedback }}",
+                                                                                     "type":  "string"
+                                                                                 }
+                                                                             ]
+                                                         },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0010-4000-8000-000000000010",
+                      "name":  "Log Published",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1900,
+                                       200
+                                   ],
+                      "parameters":  {
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "list",
+                                                             "value":  "LVbpzMmiNQP4ZvXF",
+                                                             "cachedResultName":  "ES Published",
+                                                             "cachedResultUrl":  "/projects/uPNhPXiVJ5v62K61/datatables/LVbpzMmiNQP4ZvXF"
+                                                         },
+                                         "columns":  {
+                                                         "mappingMode":  "autoMapInputData",
+                                                         "value":  {
+
+                                                                   },
+                                                         "schema":  [
+
+                                                                    ]
+                                                     },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0011-4000-8000-000000000011",
+                      "name":  "Rejected",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.4,
+                      "position":  [
+                                       1680,
+                                       420
+                                   ],
+                      "parameters":  {
+                                         "assignments":  {
+                                                             "assignments":  [
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0011-4000-8000-000000000401",
+                                                                                     "name":  "review_id",
+                                                                                     "value":  "={{ $(\u0027Review Package\u0027).item.json.review_id }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0011-4000-8000-000000000402",
+                                                                                     "name":  "headline",
+                                                                                     "value":  "={{ $(\u0027Review Package\u0027).item.json.headline }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0011-4000-8000-000000000403",
+                                                                                     "name":  "status",
+                                                                                     "value":  "rejected",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0011-4000-8000-000000000404",
+                                                                                     "name":  "rejected_at",
+                                                                                     "value":  "={{ $now.toISO() }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0011-4000-8000-000000000405",
+                                                                                     "name":  "rejected_by",
+                                                                                     "value":  "={{ $json.body.reviewer }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0a1b2c3-0011-4000-8000-000000000406",
+                                                                                     "name":  "feedback",
+                                                                                     "value":  "={{ $json.body.feedback }}",
+                                                                                     "type":  "string"
+                                                                                 }
+                                                                             ]
+                                                         },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "c0a1b2c3-0012-4000-8000-000000000012",
+                      "name":  "Log Rejected",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1900,
+                                       420
+                                   ],
+                      "parameters":  {
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "list",
+                                                             "value":  "QoSkfM9TT5qIkycN",
+                                                             "cachedResultName":  "ES Rejected",
+                                                             "cachedResultUrl":  "/projects/uPNhPXiVJ5v62K61/datatables/QoSkfM9TT5qIkycN"
+                                                         },
+                                         "columns":  {
+                                                         "mappingMode":  "autoMapInputData",
+                                                         "value":  {
+
+                                                                   },
+                                                         "schema":  [
+
+                                                                    ]
+                                                     },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  }
+              ],
+    "pinData":  {
+
+                },
+    "connections":  {
+                        "Content Brief":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Generate Draft",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "OpenRouter Chat Model":  {
+                                                      "ai_languageModel":  [
+                                                                               [
+                                                                                   {
+                                                                                       "node":  "Generate Draft",
+                                                                                       "type":  "ai_languageModel",
+                                                                                       "index":  0
+                                                                                   }
+                                                                               ]
+                                                                           ]
+                                                  },
+                        "Generate Draft":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Validate Draft",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Validate Draft":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Review Package",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Review Package":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Acknowledge Brief",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Acknowledge Brief":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Await Review",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "Await Review":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Check Decision",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Check Decision":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Approved",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ],
+                                                            [
+                                                                {
+                                                                    "node":  "Rejected",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Approved":  {
+                                         "main":  [
+                                                      [
+                                                          {
+                                                              "node":  "Log Published",
+                                                              "type":  "main",
+                                                              "index":  0
+                                                          }
+                                                      ]
+                                                  ]
+                                     },
+                        "Rejected":  {
+                                         "main":  [
+                                                      [
+                                                          {
+                                                              "node":  "Log Rejected",
+                                                              "type":  "main",
+                                                              "index":  0
+                                                          }
+                                                      ]
+                                                  ]
+                                     }
+                    },
+    "active":  true,
+    "settings":  {
+                     "executionOrder":  "v1"
+                 },
+    "versionId":  "b1df557f-6ab7-4d41-a563-9a9924605b7c",
+    "meta":  {
+                 "templateCredsSetupCompleted":  true
+             },
+    "id":  "0Mj7MAjtAv3WeW5b",
+    "tags":  [
+
+             ]
+}
